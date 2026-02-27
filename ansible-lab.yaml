@@ -1,0 +1,73 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Ansible Master and Client Free Tier Setup
+
+Parameters:
+  KeyName:
+    Description: Existing EC2 KeyPair
+    Type: AWS::EC2::KeyPair::KeyName
+
+Resources:
+
+  AnsibleSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow SSH Access
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+
+  AnsibleMaster:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t3.micro
+      KeyName: !Ref KeyName
+      ImageId: ami-0c02fb55956c7d316   # Amazon Linux 2 (update per region)
+      SecurityGroupIds:
+        - !Ref AnsibleSecurityGroup
+      Tags:
+        - Key: Name
+          Value: AnsibleMaster
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          yum update -y
+          amazon-linux-extras enable ansible2
+          yum install -y ansible
+          useradd ansible
+          echo "ansible ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
+          mkdir -p /home/ansible/.ssh
+          cp /home/ec2-user/.ssh/authorized_keys /home/ansible/.ssh/
+          chown -R ansible:ansible /home/ansible/.ssh
+          chmod 700 /home/ansible/.ssh
+          chmod 600 /home/ansible/.ssh/authorized_keys
+
+  AnsibleClient:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t3.micro
+      KeyName: !Ref KeyName
+      ImageId: ami-0c02fb55956c7d316
+      SecurityGroupIds:
+        - !Ref AnsibleSecurityGroup
+      Tags:
+        - Key: Name
+          Value: AnsibleClient
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          yum update -y
+          useradd ansible
+          echo "ansible ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
+          mkdir -p /home/ansible/.ssh
+          cp /home/ec2-user/.ssh/authorized_keys /home/ansible/.ssh/
+          chown -R ansible:ansible /home/ansible/.ssh
+          chmod 700 /home/ansible/.ssh
+          chmod 600 /home/ansible/.ssh/authorized_keys
+
+Outputs:
+  MasterPublicIP:
+    Value: !GetAtt AnsibleMaster.PublicIp
+  ClientPublicIP:
+    Value: !GetAtt AnsibleClient.PublicIp
